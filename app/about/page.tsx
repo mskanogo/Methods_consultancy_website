@@ -1,12 +1,31 @@
+
 import type { Metadata } from "next";
 import PageHeader from "../components/PageHeader";
 import CtaBand from "../components/CtaBand";
+import { createClient } from "../lib/supabase/server";
 
-export const metadata: Metadata = {
-  title: "About | Methods Consultancy",
-  description:
-    "An independent enterprise architecture and technology governance firm in Nairobi, working with financial institutions, regulators, and public-sector organisations across Africa.",
-};
+async function getOfficeLocation() {
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from("site_settings")
+    .select("setting_value")
+    .eq("setting_key", "office_location")
+    .single();
+
+  return typeof data?.setting_value === "string"
+    ? data.setting_value
+    : "Nairobi, Kenya";
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const location = await getOfficeLocation();
+
+  return {
+    title: "About | Methods Consultancy",
+    description: `An independent enterprise architecture and technology governance firm in ${location}, working with financial institutions, regulators, and public-sector organisations across Africa.`,
+  };
+}
 
 const values = [
   {
@@ -40,13 +59,15 @@ const engagementModels = [
 
 const draftNote = "Working copy, pending confirmation.";
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const location = await getOfficeLocation();
+
   return (
     <main id="main">
       <PageHeader
         eyebrow="About"
         title="An architecture firm for institutions that answer to regulators."
-        summary="Methods Consultancy is an independent enterprise architecture and technology governance firm headquartered in Nairobi, Kenya."
+        summary={`Methods Consultancy is an independent enterprise architecture and technology governance firm headquartered in ${location}.`}
       />
 
       {/* Firm story */}
@@ -71,8 +92,8 @@ export default function AboutPage() {
               binder.
             </p>
             <p>
-              Our head office is in Nairobi, and our delivery footprint spans
-              East Africa.
+              Our head office is in {location}, and our delivery footprint
+              spans East Africa.
             </p>
             <p className="text-sm italic">{draftNote}</p>
           </div>

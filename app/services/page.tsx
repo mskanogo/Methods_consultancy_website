@@ -1,8 +1,9 @@
+
 import type { Metadata } from "next";
 import PageHeader from "../components/PageHeader";
 import ServiceCard from "../components/ServiceCard";
 import CtaBand from "../components/CtaBand";
-import { services } from "../data/services";
+import { createClient } from "../lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Services | Methods Consultancy",
@@ -10,7 +11,29 @@ export const metadata: Metadata = {
     "Ten enterprise architecture and technology governance services for central banks, regulators, financial institutions, and the public sector.",
 };
 
-export default function ServicesPage() {
+export default async function ServicesPage() {
+  const supabase = await createClient();
+
+  const { data: services, error } = await supabase
+    .from("services")
+    .select("slug, title, description, deliverables")
+    .eq("is_published", true)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw new Error("Could not load services.");
+  }
+
+  const formattedServices = (services || []).map((service) => ({
+    slug: service.slug,
+    title: service.title,
+    summary: service.description,
+    intro: service.description,
+    deliverables: Array.isArray(service.deliverables)
+      ? service.deliverables
+      : [],
+  }));
+
   return (
     <main id="main">
       <PageHeader
@@ -22,7 +45,7 @@ export default function ServicesPage() {
       <section className="bg-surface py-24">
         <div className="mx-auto max-w-6xl px-8">
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            {services.map((service, i) => (
+            {formattedServices.map((service, i) => (
               <ServiceCard key={service.slug} service={service} index={i} />
             ))}
           </div>

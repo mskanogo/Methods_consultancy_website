@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { buildSystemPrompt } from "../../lib/assistantPrompt";
 
@@ -15,14 +16,22 @@ function parseMessages(value: unknown): ChatMessage[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
 
   const messages: ChatMessage[] = [];
+
   for (const item of value) {
     if (typeof item !== "object" || item === null) return null;
+
     const { role, content } = item as Record<string, unknown>;
+
     if (role !== "user" && role !== "assistant") return null;
     if (typeof content !== "string" || content.trim() === "") return null;
+
     const maxLength =
-      role === "user" ? MAX_USER_MESSAGE_LENGTH : MAX_ASSISTANT_MESSAGE_LENGTH;
+      role === "user"
+        ? MAX_USER_MESSAGE_LENGTH
+        : MAX_ASSISTANT_MESSAGE_LENGTH;
+
     if (content.length > maxLength) return null;
+
     messages.push({ role: role as "user" | "assistant", content });
   }
 
@@ -30,6 +39,7 @@ function parseMessages(value: unknown): ChatMessage[] | null {
   const alternates = messages.every(
     (m, i) => m.role === (i % 2 === 0 ? "user" : "assistant")
   );
+
   if (!alternates || messages.length % 2 === 0) return null;
 
   return messages;
@@ -37,12 +47,14 @@ function parseMessages(value: unknown): ChatMessage[] | null {
 
 export async function POST(request: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
+
   if (!apiKey) {
     console.error("ANTHROPIC_API_KEY is not set");
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
 
   let body: unknown;
+
   try {
     body = await request.json();
   } catch {
@@ -54,6 +66,7 @@ export async function POST(request: Request) {
   ) as Record<string, unknown>;
 
   const messages = parseMessages(payload.messages);
+
   if (!messages) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
@@ -63,10 +76,13 @@ export async function POST(request: Request) {
   }
 
   const topic = typeof payload.topic === "string" ? payload.topic : undefined;
+
   // Model is configuration, so it can change without a code edit.
   const model = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5";
 
   try {
+    const systemPrompt = await buildSystemPrompt(topic);
+
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -77,7 +93,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         model,
         max_tokens: MAX_OUTPUT_TOKENS,
-        system: buildSystemPrompt(topic),
+        system: systemPrompt,
         messages,
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -88,12 +104,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "unavailable" }, { status: 502 });
     }
 
-     const data = (await response.json()) as {
+    const data = (await response.json()) as {
       content?: { type: string; text?: string }[];
       stop_reason?: string;
     };
+
     const reply = (data.content ?? [])
-      .filter((block) => block.type === "text" && typeof block.text === "string")
+      .filter(
+        (block) => block.type === "text" && typeof block.text === "string"
+      )
       .map((block) => block.text)
       .join("\n")
       .trim();
@@ -102,13 +121,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "unavailable" }, { status: 502 });
     }
 
-    // If the model hit the length limit, end on the last complete sentence,
-    // so a reply never stops mid-word.
+    // If the model hit the length limit, end on the last complete sentence.
     let finalReply = reply;
+
     if (data.stop_reason === "max_tokens") {
       const complete = reply.match(/^[\s\S]*[.!?](?=\s|$)/);
       if (complete) finalReply = complete[0];
     }
+
     return NextResponse.json({ reply: finalReply });
   } catch (error) {
     console.error("Assistant request failed", error);

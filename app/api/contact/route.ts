@@ -1,8 +1,11 @@
+
 import { NextResponse } from "next/server";
-import { DELIVERY_CONNECTED, validateContact } from "../../lib/contact";
+import { validateContact } from "../../lib/contact";
+import { createClient } from "../../lib/supabase/server";
 
 export async function POST(request: Request) {
   let body: unknown;
+
   try {
     body = await request.json();
   } catch {
@@ -13,20 +16,38 @@ export async function POST(request: Request) {
     typeof body === "object" && body !== null ? body : {}
   ) as Record<string, unknown>;
 
-  // Honeypot: real visitors never see this hidden field, but bots fill it in.
-  // We pretend it worked so the bot gets no signal, and we do nothing.
+  // Ignore automated submissions caught by the honeypot.
   if (typeof input.website === "string" && input.website.trim() !== "") {
-    return NextResponse.json({ ok: true, delivered: DELIVERY_CONNECTED });
+    return NextResponse.json({ ok: true, stored: false });
   }
 
-  // Checked again here because browser checks can be skipped.
   const { values, errors } = validateContact(input);
+
   if (!values) {
     return NextResponse.json({ ok: false, errors }, { status: 400 });
   }
 
-  // Next step (needs mailbox addresses and an email provider from Stanley):
-  // route the enquiry by topic and send it. Nothing is stored or logged here,
-  // because the message contains personal data.
-  return NextResponse.json({ ok: true, delivered: DELIVERY_CONNECTED });
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("contact_enquiries")
+    .insert({
+      name: values.name,
+      organisation: values.organisation,
+      role: values.role || null,
+      email: values.email,
+      topic: values.topic,
+      message: values.message,
+    });
+
+  if (error) {
+    console.error("Could not save contact enquiry:", error.message);
+
+    return NextResponse.json(
+      { ok: false, message: "Could not save your enquiry." },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, stored: true });
 }

@@ -1,13 +1,40 @@
+
 import Link from "next/link";
 import Image from "next/image";
 import { services } from "../data/services";
+import { createClient } from "../lib/supabase/server";
 
 const LOGO_ON_LIGHT = "/logo-color.svg";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-export default function Footer() {
+export default async function Footer() {
+  const supabase = await createClient();
+
+  const { data: settings } = await supabase
+    .from("site_settings")
+    .select("setting_key, setting_value");
+
+  const getSetting = (key: string, fallback: string) => {
+    const setting = settings?.find((item) => item.setting_key === key);
+    return typeof setting?.setting_value === "string"
+      ? setting.setting_value
+      : fallback;
+  };
+
+  const tagline = getSetting(
+    "footer_tagline",
+    "We establish enterprise architecture that actually governs."
+  );
+
+  const location = getSetting("office_location", "Nairobi, Kenya");
+
+  const copyright = getSetting(
+    "copyright_text",
+    "© 2026 Methods Consultancy Limited. All rights reserved."
+  );
+
   return (
     <footer className="border-t border-line bg-surface text-ink">
       <div className="mx-auto grid max-w-6xl gap-12 px-8 py-16 md:grid-cols-3">
@@ -37,7 +64,7 @@ export default function Footer() {
 
         <div className="md:text-center">
           {LOGO_ON_LIGHT ? (
-                        <>
+            <>
               <Image
                 src={LOGO_ON_LIGHT}
                 alt="Methods Consultancy"
@@ -58,14 +85,11 @@ export default function Footer() {
               methods <span className="text-brand-red">consultancy</span>
             </p>
           )}
-          <p className="mt-4 text-sm text-muted">
-            We establish enterprise architecture that actually governs.
-          </p>
-          <p className="mt-2 text-sm text-muted">Nairobi, Kenya</p>
-          <Link
-            href="/contact"
-            className="btn-primary mt-6"
-          >
+
+          <p className="mt-4 text-sm text-muted">{tagline}</p>
+          <p className="mt-2 text-sm text-muted">{location}</p>
+
+          <Link href="/contact" className="btn-primary mt-6">
             Book a consultation
           </Link>
         </div>
@@ -94,7 +118,7 @@ export default function Footer() {
 
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-8 py-6 text-sm text-muted md:flex-row md:items-center md:justify-between">
-          <p>© 2026 Methods Consultancy Limited. All rights reserved.</p>
+          <p>{copyright}</p>
           <ul className="flex gap-6">
             <li>
               <Link href="/legal/privacy" className={`hover:underline ${focus}`}>
