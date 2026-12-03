@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -66,7 +67,6 @@ function FieldShell({
 export default function ContactForm() {
   const [status, setStatus] = useState<Status>("idle");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [delivered, setDelivered] = useState(false);
 
   function aria(field: FieldName) {
     return {
@@ -81,6 +81,7 @@ export default function ContactForm() {
 
     const form = event.currentTarget;
     const data = new FormData(form);
+
     const input = {
       name: data.get("name"),
       organisation: data.get("organisation"),
@@ -93,6 +94,7 @@ export default function ContactForm() {
     };
 
     const { errors: found } = validateContact(input);
+
     if (Object.keys(found).length > 0) {
       setErrors(found);
       focusFirstError(form, found);
@@ -108,24 +110,26 @@ export default function ContactForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
+
       const result = (await response.json()) as {
         ok: boolean;
-        delivered?: boolean;
+        stored?: boolean;
         errors?: FieldErrors;
       };
 
-      if (response.ok && result.ok) {
-        setDelivered(Boolean(result.delivered));
+      if (response.ok && result.ok && result.stored) {
         setStatus("sent");
         form.reset();
         return;
       }
+
       if (result.errors) {
         setErrors(result.errors);
         setStatus("idle");
         focusFirstError(form, result.errors);
         return;
       }
+
       setStatus("failed");
     } catch {
       setStatus("failed");
@@ -139,9 +143,8 @@ export default function ContactForm() {
           Thank you
         </h3>
         <p className="mt-4 leading-relaxed text-muted">
-          {delivered
-            ? "Your message has been sent to the team."
-            : "Your message passed our checks, but this preview site is not connected to email yet, so nothing was sent."}
+          Your enquiry has been received and saved successfully. Thank you for
+          getting in touch with Methods Consultancy.
         </p>
         <button
           type="button"
@@ -161,10 +164,11 @@ export default function ContactForm() {
           Please check the fields marked below.
         </p>
       )}
+
       {status === "failed" && (
         <p role="alert" className="text-sm font-semibold text-accent">
-          Something went wrong and your message was not sent. Please try again,
-          or use the booking option.
+          Something went wrong and your enquiry could not be saved. Please try
+          again.
         </p>
       )}
 
@@ -180,7 +184,11 @@ export default function ContactForm() {
         />
       </FieldShell>
 
-      <FieldShell id="organisation" label="Organisation" error={errors.organisation}>
+      <FieldShell
+        id="organisation"
+        label="Organisation"
+        error={errors.organisation}
+      >
         <input
           id="organisation"
           name="organisation"
@@ -249,7 +257,13 @@ export default function ContactForm() {
       {/* Honeypot: hidden from people, but bots fill it in. */}
       <div aria-hidden="true" className="absolute left-[-9999px]">
         <label htmlFor="website">Leave this field empty</label>
-        <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+        <input
+          id="website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+        />
       </div>
 
       <div>
@@ -261,7 +275,10 @@ export default function ContactForm() {
             className="mt-1 h-4 w-4"
             {...aria("consent")}
           />
-          <label htmlFor="consent" className="text-sm leading-relaxed text-muted">
+          <label
+            htmlFor="consent"
+            className="text-sm leading-relaxed text-muted"
+          >
             I agree that Methods Consultancy may use these details to reply to
             my enquiry, as described in the{" "}
             <Link
@@ -285,7 +302,7 @@ export default function ContactForm() {
         disabled={status === "sending"}
         className="bg-brand-red-dark px-6 py-3 font-semibold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        {status === "sending" ? "Sending..." : "Send message"}
+        {status === "sending" ? "Saving..." : "Send message"}
       </button>
     </form>
   );

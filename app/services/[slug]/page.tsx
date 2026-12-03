@@ -1,21 +1,49 @@
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import PageHeader from "../../components/PageHeader";
 import ServiceCard from "../../components/ServiceCard";
 import CtaBand from "../../components/CtaBand";
-import { services } from "../../data/services";
+import { createClient } from "../../lib/supabase/server";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = {
+  params: Promise<{ slug: string }>;
+};
 
-export function generateStaticParams() {
-  return services.map((service) => ({ slug: service.slug }));
+async function getService(slug: string) {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("services")
+    .select("slug, title, description, deliverables")
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .single();
+
+  if (error || !data) return null;
+
+  return {
+    slug: data.slug,
+    title: data.title,
+    summary: data.description,
+    intro: data.description,
+    deliverables: Array.isArray(data.deliverables)
+      ? data.deliverables.filter(
+          (item): item is string => typeof item === "string"
+        )
+      : [],
+  };
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: Props): Promise<Metadata> {
   const { slug } = await params;
-  const service = services.find((s) => s.slug === slug);
+  const service = await getService(slug);
+
   if (!service) return {};
+
   return {
     title: `${service.title} | Methods Consultancy`,
     description: service.summary,
@@ -24,11 +52,31 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ServicePage({ params }: Props) {
   const { slug } = await params;
-  const index = services.findIndex((s) => s.slug === slug);
-  if (index === -1) notFound();
+  const service = await getService(slug);
 
-  const service = services[index];
-  const related = [1, 2, 3].map((n) => services[(index + n) % services.length]);
+  if (!service) notFound();
+
+  const supabase = await createClient();
+
+  const { data: relatedData } = await supabase
+    .from("services")
+    .select("slug, title, description, deliverables")
+    .eq("is_published", true)
+    .neq("slug", slug)
+    .order("created_at", { ascending: true })
+    .limit(3);
+
+  const related = (relatedData || []).map((item) => ({
+    slug: item.slug,
+    title: item.title,
+    summary: item.description,
+    intro: item.description,
+    deliverables: Array.isArray(item.deliverables)
+      ? item.deliverables.filter(
+          (value): value is string => typeof value === "string"
+        )
+      : [],
+  }));
 
   return (
     <main id="main">
@@ -38,7 +86,6 @@ export default async function ServicePage({ params }: Props) {
         summary={service.summary}
       />
 
-      {/* Intro */}
       <section className="bg-surface">
         <div className="mx-auto grid max-w-6xl gap-10 px-8 py-24 md:grid-cols-[1fr_2fr]">
           <h2 className="font-display text-4xl font-semibold text-ink">
@@ -58,7 +105,6 @@ export default async function ServicePage({ params }: Props) {
         </div>
       </section>
 
-      {/* What we deliver */}
       <section className="bg-alt">
         <div className="mx-auto max-w-6xl px-8 py-24">
           <h2 className="font-display text-4xl font-semibold text-ink">
@@ -66,7 +112,10 @@ export default async function ServicePage({ params }: Props) {
           </h2>
           <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {service.deliverables.map((item) => (
-              <li key={item} className="border border-line bg-surface p-6">
+              <li
+                key={item}
+                className="border border-line bg-surface p-6"
+              >
                 <div aria-hidden="true" className="mb-5 space-y-2">
                   <div className="h-1.5 w-1/3 bg-brand-red" />
                   <div className="h-1 w-full bg-alt" />
@@ -82,15 +131,14 @@ export default async function ServicePage({ params }: Props) {
         </div>
       </section>
 
-      {/* How we work */}
       <section className="bg-surface">
         <div className="mx-auto grid max-w-6xl gap-10 px-8 py-24 md:grid-cols-[1fr_2fr]">
           <h2 className="font-display text-4xl font-semibold text-ink">
             How we work
           </h2>
           <p className="leading-relaxed text-muted">
-            Method summary to be supplied. Where relevant, this section will be
-            anchored to the TOGAF ADM.
+            Method summary to be supplied. Where relevant, this section will
+            be anchored to the TOGAF ADM.
             <span className="mt-4 block text-sm italic">
               Working copy, pending confirmation.
             </span>
@@ -98,7 +146,6 @@ export default async function ServicePage({ params }: Props) {
         </div>
       </section>
 
-      {/* Related services */}
       <section className="bg-surface pb-24">
         <div className="mx-auto max-w-6xl px-8">
           <h2 className="font-display text-4xl font-semibold text-ink">

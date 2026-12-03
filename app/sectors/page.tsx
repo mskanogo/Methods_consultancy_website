@@ -1,7 +1,8 @@
+
 import type { Metadata } from "next";
 import PageHeader from "../components/PageHeader";
 import CtaBand from "../components/CtaBand";
-import { sectors } from "../data/sectors";
+import { createClient } from "../lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Sectors | Methods Consultancy",
@@ -9,7 +10,19 @@ export const metadata: Metadata = {
     "Enterprise architecture and technology governance for central banks and regulators, financial institutions, and the public sector.",
 };
 
-export default function SectorsPage() {
+export default async function SectorsPage() {
+  const supabase = await createClient();
+
+  const { data: sectors, error } = await supabase
+    .from("sectors")
+    .select("slug, title, description")
+    .eq("is_published", true)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw new Error("Could not load sectors.");
+  }
+
   return (
     <main id="main">
       <PageHeader
@@ -21,7 +34,7 @@ export default function SectorsPage() {
       <section className="bg-surface">
         <div className="mx-auto max-w-6xl px-8 py-24">
           <ul className="grid gap-6 md:grid-cols-3">
-            {sectors.map((sector, i) => (
+            {(sectors || []).map((sector, i) => (
               <li
                 key={sector.slug}
                 className="rounded-2xl border border-line bg-surface p-8 shadow-sm"
@@ -36,22 +49,27 @@ export default function SectorsPage() {
                   {sector.title}
                 </h2>
                 <p className="mt-3 leading-relaxed text-muted">
-                  {sector.summary}
+                  {sector.description}
                 </p>
               </li>
             ))}
           </ul>
+
           <p className="mt-12 max-w-2xl leading-relaxed text-muted">
             We also support development partners and prime contractors who need
             specialist enterprise architecture subconsultants.
           </p>
+
           <p className="mt-6 text-sm italic text-muted">
             Working copy, pending confirmation.
           </p>
         </div>
       </section>
 
-      <CtaBand heading="Tell us about your institution" label="Start a conversation" />
+      <CtaBand
+        heading="Tell us about your institution"
+        label="Start a conversation"
+      />
     </main>
   );
 }
